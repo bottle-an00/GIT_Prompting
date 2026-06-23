@@ -19,6 +19,8 @@ from techniques.base import TechniqueOutput
 SONNET_MODEL = "claude-sonnet-4-6"
 HAIKU_MODEL = "claude-haiku-4-5-20251001"
 DEFAULT_MAX_TOKENS = 512
+MAX_RETRIES = 2
+RETRY_BASE_DELAY_SECONDS = 1
 
 
 def _derive_base_instruction() -> str:
@@ -99,13 +101,30 @@ def run_single_trial(
     input_tokens = 0
     output_tokens = 0
     try:
-        response = client.messages.create(**call_kwargs)
+        # 일시적 오류(429 rate limit, 네트워크 일시 장애 등)에 대해 같은
+        # messages 리스트로 최대 MAX_RETRIES회 재시도한다. messages는 이
+        # 트라이얼 전용으로 위에서 이미 생성되었으므로 재시도 간에 재사용해도
+        # 다른 트라이얼과 공유되지 않는다(트라이얼 격리 불변식 유지).
+        last_exc = None
+        response = None
+        for attempt in range(MAX_RETRIES + 1):
+            try:
+                response = client.messages.create(**call_kwargs)
+                last_exc = None
+                break
+            except Exception as exc:  # 일시적 오류일 수 있으므로 재시도
+                last_exc = exc
+                if attempt < MAX_RETRIES:
+                    time.sleep(RETRY_BASE_DELAY_SECONDS * (2**attempt))
+        if last_exc is not None:
+            raise last_exc
+
         response_text = "".join(
             block.text for block in response.content if hasattr(block, "text")
         )
         input_tokens = response.usage.input_tokens
         output_tokens = response.usage.output_tokens
-    except Exception as exc:  # API 오류 시 해당 트라이얼만 실패 처리
+    except Exception as exc:  # 재시도 모두 실패 시 해당 트라이얼만 실패 처리
         error = str(exc)
     elapsed = time.monotonic() - start
 

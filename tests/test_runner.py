@@ -83,6 +83,57 @@ class TestRunSingleTrial(unittest.TestCase):
         self.assertIsNot(first_call_messages, second_call_messages)
 
 
+class TestRetryWithBackoff(unittest.TestCase):
+    @patch("experiment.runner.time.sleep")
+    @patch("experiment.runner.anthropic.Anthropic")
+    def test_succeeds_after_one_transient_failure(self, mock_anthropic_cls, mock_sleep):
+        mock_client = MagicMock()
+        mock_client.messages.create.side_effect = [
+            Exception("transient"),
+            _make_fake_anthropic_response('{"host": "10.0.0.1", "port": 8080}'),
+        ]
+        mock_anthropic_cls.return_value = mock_client
+
+        test_case = {
+            "id": "case_01_simple",
+            "config_text": "host=10.0.0.1\nport=8080",
+            "expected": {"host": "10.0.0.1", "port": 8080},
+        }
+        result = run_single_trial(
+            client=mock_client,
+            model="claude-haiku-4-5-20251001",
+            technique_name="baseline",
+            test_case=test_case,
+        )
+
+        self.assertTrue(result.passed)
+        self.assertIsNone(result.error)
+        self.assertEqual(mock_client.messages.create.call_count, 2)
+
+    @patch("experiment.runner.time.sleep")
+    @patch("experiment.runner.anthropic.Anthropic")
+    def test_records_failure_after_exhausting_retries(self, mock_anthropic_cls, mock_sleep):
+        mock_client = MagicMock()
+        mock_client.messages.create.side_effect = Exception("persistent failure")
+        mock_anthropic_cls.return_value = mock_client
+
+        test_case = {
+            "id": "case_01_simple",
+            "config_text": "host=10.0.0.1\nport=8080",
+            "expected": {"host": "10.0.0.1", "port": 8080},
+        }
+        result = run_single_trial(
+            client=mock_client,
+            model="claude-haiku-4-5-20251001",
+            technique_name="baseline",
+            test_case=test_case,
+        )
+
+        self.assertFalse(result.passed)
+        self.assertIsNotNone(result.error)
+        self.assertEqual(mock_client.messages.create.call_count, 3)
+
+
 class TestExtendedThinkingRequestShape(unittest.TestCase):
     @patch("experiment.runner.anthropic.Anthropic")
     def test_extended_thinking_max_tokens_exceeds_budget_tokens_in_actual_call(self, mock_anthropic_cls):
