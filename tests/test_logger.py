@@ -59,6 +59,55 @@ class TestResultLogger(unittest.TestCase):
         self.assertEqual(record["response"], "답변 원문 전체")
         self.assertEqual(record["model"], "claude-haiku-4-5-20251001")
 
+    def test_can_be_used_as_context_manager(self):
+        with ResultLogger(self.csv_path, self.jsonl_path) as logger:
+            logger.log_trial(
+                model="m",
+                technique="baseline",
+                test_case_id="c1",
+                passed=True,
+                input_tokens=10,
+                output_tokens=5,
+                elapsed_seconds=0.1,
+                token_value_ratio=10,
+                request_prompt="q",
+                response_text="a",
+            )
+
+        self.assertTrue(logger._csv_file.closed)
+        self.assertTrue(logger._jsonl_file.closed)
+
+        with open(self.csv_path, newline="", encoding="utf-8") as f:
+            rows = list(csv.DictReader(f))
+        self.assertEqual(len(rows), 1)
+
+    def test_close_called_even_when_exception_raised_inside_with_block(self):
+        logger_ref = {}
+        with self.assertRaises(ValueError):
+            with ResultLogger(self.csv_path, self.jsonl_path) as logger:
+                logger_ref["logger"] = logger
+                logger.log_trial(
+                    model="m",
+                    technique="baseline",
+                    test_case_id="c1",
+                    passed=True,
+                    input_tokens=10,
+                    output_tokens=5,
+                    elapsed_seconds=0.1,
+                    token_value_ratio=10,
+                    request_prompt="q",
+                    response_text="a",
+                )
+                raise ValueError("boom mid-loop")
+
+        used_logger = logger_ref["logger"]
+        self.assertTrue(used_logger._csv_file.closed)
+        self.assertTrue(used_logger._jsonl_file.closed)
+
+        with open(self.csv_path, newline="", encoding="utf-8") as f:
+            rows = list(csv.DictReader(f))
+        self.assertEqual(len(rows), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
