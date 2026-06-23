@@ -12,6 +12,7 @@ CSV_FIELDNAMES = [
     "output_tokens",
     "elapsed_seconds",
     "token_value_ratio",
+    "error",
 ]
 
 
@@ -47,6 +48,7 @@ class ResultLogger:
                 "output_tokens": output_tokens,
                 "elapsed_seconds": elapsed_seconds,
                 "token_value_ratio": token_value_ratio,
+                "error": error if error else "",
             }
         )
         self._csv_file.flush()

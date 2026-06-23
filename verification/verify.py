@@ -20,10 +20,13 @@ def aggregate_by_technique(csv_path: str) -> dict:
         passed_count = sum(1 for r in rows if r["passed"] == "True")
         pass_rate = passed_count / len(rows)
         avg_input_tokens = sum(int(r["input_tokens"]) for r in rows) / len(rows)
+        error_count = sum(1 for r in rows if r.get("error"))
         result[key] = {
             "pass_rate": pass_rate,
             "avg_input_tokens": avg_input_tokens,
             "trial_count": len(rows),
+            "error_rate": error_count / len(rows),
+            "error_count": error_count,
         }
     return result
 
@@ -75,6 +78,8 @@ def generate_report(csv_path: str, report_path: str) -> None:
                 treated_stats["avg_input_tokens"],
             )
             verdict = "일치" if is_consistent else "불일치"
+            if treated_stats["error_count"] > 0:
+                verdict += f" (⚠ API 오류 {treated_stats['error_count']}건 포함, 참고용)"
             lines.append(
                 f"| {technique_name} | {claim['claim_text']} | "
                 f"{baseline_stats['pass_rate']:.2f} | {treated_stats['pass_rate']:.2f} | {verdict} |"
