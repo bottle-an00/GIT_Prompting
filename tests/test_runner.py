@@ -83,6 +83,38 @@ class TestRunSingleTrial(unittest.TestCase):
         self.assertIsNot(first_call_messages, second_call_messages)
 
 
+class TestExtendedThinkingRequestShape(unittest.TestCase):
+    @patch("experiment.runner.anthropic.Anthropic")
+    def test_extended_thinking_max_tokens_exceeds_budget_tokens_in_actual_call(self, mock_anthropic_cls):
+        # 모킹된 응답/로직만 검사하는 단위 테스트와 달리, 이 테스트는 runner가
+        # client.messages.create에 실제로 보내는 요청의 모양(call_kwargs)을
+        # 검사한다. extended_thinking 기법은 thinking.budget_tokens를 설정하는데,
+        # Anthropic API는 budget_tokens < max_tokens를 요구하므로, 이 제약이
+        # 실제 호출 단계에서도 깨지지 않는지 확인한다.
+        mock_client = MagicMock()
+        mock_client.messages.create.return_value = _make_fake_anthropic_response(
+            '{"host": "10.0.0.1", "port": 8080}'
+        )
+        mock_anthropic_cls.return_value = mock_client
+
+        test_case = {
+            "id": "case_01_simple",
+            "config_text": "host=10.0.0.1\nport=8080",
+            "expected": {"host": "10.0.0.1", "port": 8080},
+        }
+        run_single_trial(
+            client=mock_client,
+            model="claude-haiku-4-5-20251001",
+            technique_name="extended_thinking",
+            test_case=test_case,
+        )
+
+        call_kwargs = mock_client.messages.create.call_args.kwargs
+        budget_tokens = call_kwargs["thinking"]["budget_tokens"]
+        max_tokens = call_kwargs["max_tokens"]
+        self.assertGreater(max_tokens, budget_tokens)
+
+
 class TestRunAllTrials(unittest.TestCase):
     @patch("experiment.runner.anthropic.Anthropic")
     def test_runs_every_technique_for_every_case_and_model(self, mock_anthropic_cls):

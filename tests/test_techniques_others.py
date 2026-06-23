@@ -50,6 +50,12 @@ class TestExtendedThinking(unittest.TestCase):
         self.assertIn("thinking", result.extra_params)
         self.assertEqual(result.extra_params["thinking"]["type"], "enabled")
 
+    def test_max_tokens_exceeds_budget_tokens(self):
+        result = extended_thinking.apply(BASE, CTX)
+        budget_tokens = result.extra_params["thinking"]["budget_tokens"]
+        max_tokens = result.extra_params["max_tokens"]
+        self.assertGreater(max_tokens, budget_tokens)
+
 
 class TestPlanMode(unittest.TestCase):
     def test_adds_plan_first_instruction(self):
