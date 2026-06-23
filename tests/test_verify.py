@@ -39,6 +39,8 @@ class TestAggregateByTechnique(unittest.TestCase):
         self.assertAlmostEqual(agg[("m1", "xml_tags")]["pass_rate"], 1.0)
         self.assertAlmostEqual(agg[("m1", "baseline")]["avg_input_tokens"], 10.0)
         self.assertAlmostEqual(agg[("m1", "xml_tags")]["avg_input_tokens"], 8.0)
+        self.assertEqual(agg[("m1", "baseline")]["trial_count"], 2)
+        self.assertEqual(agg[("m1", "xml_tags")]["trial_count"], 2)
 
 
 class TestGenerateReport(unittest.TestCase):
@@ -59,6 +61,20 @@ class TestGenerateReport(unittest.TestCase):
             content = f.read()
         self.assertIn("xml_tags", content)
         self.assertIn("일치", content)
+
+    def test_report_includes_sample_size_caveat(self):
+        tmpdir = tempfile.mkdtemp()
+        csv_path = os.path.join(tmpdir, "results.csv")
+        report_path = os.path.join(tmpdir, "verification_report.md")
+        _write_results_csv(csv_path, [
+            {"model": "m1", "technique": "baseline", "test_case_id": f"c{i}", "passed": "True",
+             "input_tokens": 10, "output_tokens": 5, "elapsed_seconds": 0.1, "token_value_ratio": 10}
+            for i in range(7)
+        ])
+        generate_report(csv_path, report_path)
+        with open(report_path, encoding="utf-8") as f:
+            content = f.read()
+        self.assertIn("N=7", content)
 
 
 if __name__ == "__main__":

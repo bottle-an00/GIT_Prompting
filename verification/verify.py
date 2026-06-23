@@ -20,7 +20,11 @@ def aggregate_by_technique(csv_path: str) -> dict:
         passed_count = sum(1 for r in rows if r["passed"] == "True")
         pass_rate = passed_count / len(rows)
         avg_input_tokens = sum(int(r["input_tokens"]) for r in rows) / len(rows)
-        result[key] = {"pass_rate": pass_rate, "avg_input_tokens": avg_input_tokens}
+        result[key] = {
+            "pass_rate": pass_rate,
+            "avg_input_tokens": avg_input_tokens,
+            "trial_count": len(rows),
+        }
     return result
 
 
@@ -30,7 +34,17 @@ def generate_report(csv_path: str, report_path: str) -> None:
 
     models = sorted({model for (model, _technique) in agg.keys()})
 
+    sample_size = next(iter(agg.values()))["trial_count"] if agg else 0
+
     lines = ["# 보고서 주장 vs 실측 결과 검증 리포트", ""]
+    lines.append(
+        f"> **주의:** 각 (모델, 기법) 조건은 소규모 샘플(N={sample_size})을 기반으로 합니다. "
+        f"단 하나의 테스트케이스 결과가 바뀌어도 Pass@1이 약 {100 / sample_size:.0f}%p 변동하므로, "
+        "아래 \"일치\"/\"불일치\" 판정은 통계적으로 확정된 결론이 아니라 참고용 신호로 해석해야 합니다."
+        if sample_size else
+        "> **주의:** 집계된 데이터가 없습니다."
+    )
+    lines.append("")
 
     for model in models:
         lines.append(f"## 모델: {model}")
@@ -40,7 +54,7 @@ def generate_report(csv_path: str, report_path: str) -> None:
 
         baseline_key = (model, "baseline")
         if baseline_key not in agg:
-            lines.append("| (baseline 데이터 없음) | - | - | - | 판단보류 |")
+            lines.append("| (baseline 데이터 없음) | - | - | - | 판단보류(데이터 없음) |")
             lines.append("")
             continue
         baseline_stats = agg[baseline_key]
