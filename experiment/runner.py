@@ -12,6 +12,7 @@ from dataclasses import dataclass
 import anthropic
 
 from experiment.metrics import judge_pass, token_value_ratio
+from experiment.tasks import TASK_PROMPT_TEMPLATE
 from techniques import TECHNIQUES
 from techniques.base import TechniqueOutput
 
@@ -19,7 +20,25 @@ SONNET_MODEL = "claude-sonnet-4-6"
 HAIKU_MODEL = "claude-haiku-4-5-20251001"
 DEFAULT_MAX_TOKENS = 512
 
-BASE_INSTRUCTION = "이 설정 파일에서 host와 port를 추출해 JSON으로 반환해줘"
+
+def _derive_base_instruction() -> str:
+    """experiment.tasks.TASK_PROMPT_TEMPLATE에서 지시문 부분만 추출한다.
+
+    TASK_PROMPT_TEMPLATE은 "{config_text}"가 채워지면 완성된 프롬프트가 되는
+    템플릿이다. 러너는 각 기법(technique)이 지시문과 데이터를 독립적으로
+    다루도록(예: positional_bias는 데이터를 먼저, xml_tags는 각각 별도 태그로
+    감싼다) base_instruction과 context를 분리해서 넘겨야 하므로, 템플릿을
+    "{config_text}" 기준으로 split하여 지시문 prefix만 뽑아낸다.
+
+    이렇게 하면 태스크 지시문 텍스트의 단일 진실 공급원(source of truth)은
+    오직 tasks.py의 TASK_PROMPT_TEMPLATE 하나가 되고, runner.py는 이를
+    중복 정의하지 않고 파생(derive)만 한다.
+    """
+    prefix = TASK_PROMPT_TEMPLATE.split("{config_text}")[0]
+    return prefix.rstrip(": \n")
+
+
+BASE_INSTRUCTION = _derive_base_instruction()
 
 
 @dataclass

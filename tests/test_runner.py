@@ -1,7 +1,28 @@
 import unittest
 from unittest.mock import MagicMock, patch
 
-from experiment.runner import run_single_trial, run_all_trials
+from experiment.runner import BASE_INSTRUCTION, run_single_trial, run_all_trials
+from experiment.tasks import TASK_PROMPT_TEMPLATE
+from techniques.baseline import apply as baseline_apply
+
+
+class TestBaseInstructionDerivation(unittest.TestCase):
+    def test_base_instruction_is_nonempty_and_derived_from_template(self):
+        # BASE_INSTRUCTION must not be a separately maintained hardcoded
+        # string; it must come from experiment.tasks.TASK_PROMPT_TEMPLATE.
+        self.assertTrue(BASE_INSTRUCTION)
+        self.assertNotIn("{config_text}", BASE_INSTRUCTION)
+
+    def test_base_instruction_recombines_to_match_template_exactly(self):
+        # The key invariant: when a technique recombines base_instruction
+        # with config_text (the way baseline.py does), the result must be
+        # byte-for-byte identical to TASK_PROMPT_TEMPLATE.format(...).
+        # This proves tasks.py is the single source of truth for the
+        # instruction text, not a second hardcoded copy in runner.py.
+        config_text = "host=10.0.0.1\nport=8080"
+        expected = TASK_PROMPT_TEMPLATE.format(config_text=config_text)
+        actual = baseline_apply(BASE_INSTRUCTION, {"config_text": config_text}).prompt
+        self.assertEqual(actual, expected)
 
 
 def _make_fake_anthropic_response(text: str, input_tokens=42, output_tokens=7):
