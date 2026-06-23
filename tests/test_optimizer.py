@@ -50,6 +50,15 @@ class TestOptimizePrompt(unittest.TestCase):
         self.assertIn("xml_tags", explanation)
         self.assertIn("20.0", explanation)
 
+    def test_non_transformable_technique_is_explained_not_silently_dropped(self):
+        rules = {
+            "role_prompting": {"token_savings_pct": 5.0, "pass_rate_delta": 0.05},
+        }
+        optimized_prompt, explanation = optimize_prompt("호스트와 포트를 추출해줘", rules)
+
+        self.assertEqual(optimized_prompt, "호스트와 포트를 추출해줘")  # text unchanged, no transformer exists
+        self.assertIn("role_prompting", explanation)  # but still mentioned in the explanation
+
 
 if __name__ == "__main__":
     unittest.main()

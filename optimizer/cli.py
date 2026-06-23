@@ -21,6 +21,12 @@ def optimize_prompt(original_prompt: str, rules: dict) -> tuple[str, str]:
     for technique_name, stats in rules.items():
         transformer = TRANSFORMERS.get(technique_name)
         if transformer is None:
+            explanation_lines.append(
+                f"- {technique_name}는 실험상 효과적이지만(토큰 {stats['token_savings_pct']}% 절감, "
+                f"Pass@1 변화 {stats['pass_rate_delta']:+.3f}) 시스템 프롬프트/API 파라미터 방식이라 "
+                "텍스트 재작성으로 표현할 수 없습니다. 직접 적용 시 system 파라미터나 API 옵션에 "
+                "해당 기법을 반영하는 방식을 참고하세요."
+            )
             continue
         optimized = transformer(optimized)
         explanation_lines.append(
