@@ -8,12 +8,23 @@
 ## 1. 개요
 
 Ollama API를 활용하여 ClaudeCode에 입력할 프롬프트를 자동 생성하는 Streamlit 기반 웹 UI 툴.  
+앱 로드 시 작업 디렉토리 경로를 입력받아, Python이 해당 디렉토리를 탐색하고 파일 내용을 Ollama 컨텍스트로 제공한다.  
 사용자가 프롬프팅 기법을 선택하고 원본 프롬프트를 입력하면, Ollama가 선택된 기법을 적용한 최적화 프롬프트를 생성한다.  
 별도 탭에서 CLAUDE.md / SKILL.md 파일의 존재 여부를 체크하고, 없을 경우 생성을 추천한다.
 
 ---
 
 ## 2. 기능 명세
+
+### 기능 0: 작업 디렉토리 설정 (앱 공통)
+
+| 항목 | 내용 |
+|------|------|
+| 위치 | 앱 사이드바 상단 |
+| 입력 | 작업 디렉토리 절대 경로 텍스트 필드 (기본값: 현재 실행 디렉토리) |
+| 처리 | Python `os.walk()`로 디렉토리 탐색, README.md / requirements.txt / 주요 소스 파일 내용 수집 |
+| 역할 | 수집된 파일 내용을 Ollama 프롬프트 컨텍스트로 제공 (Python이 눈, Ollama가 뇌) |
+| 에러 | 유효하지 않은 경로 입력 시 경고 표시 |
 
 ### 기능 1: 프롬프트 생성 (탭 1)
 
@@ -43,7 +54,7 @@ Ollama API를 활용하여 ClaudeCode에 입력할 프롬프트를 자동 생성
 
 | 항목 | 내용 |
 |------|------|
-| 환경 체크 | 앱 실행 시 현재 디렉토리에서 `CLAUDE.md`, `.claude/` 내 스킬 파일 존재 여부 탐지 |
+| 환경 체크 | 작업 디렉토리 설정 후 해당 경로에서 `CLAUDE.md`, `.claude/` 내 스킬 파일 존재 여부 탐지 |
 | 없을 경우 | 경고 배너 표시 + 생성 추천 |
 | 있을 경우 | "이미 존재함" 안내 + 덮어쓰기 선택 옵션 |
 | 생성 | 프로젝트 설명 입력 → Ollama가 파일 내용 생성 |
@@ -59,6 +70,7 @@ GIT_Prompting/
 │   ├── __init__.py
 │   ├── app.py                  # Streamlit 메인 앱 (탭 1 + 탭 2)
 │   ├── ollama_client.py        # Ollama API 연동 (모델 목록 조회, 생성 요청)
+│   ├── workspace.py            # 작업 디렉토리 탐색 및 파일 내용 수집
 │   ├── generators/
 │   │   ├── __init__.py
 │   │   ├── prompt_gen.py       # 기법 적용 프롬프트 생성 로직
@@ -72,7 +84,8 @@ GIT_Prompting/
 
 | 컴포넌트 | 역할 |
 |----------|------|
-| `app.py` | UI 렌더링, 상태 관리(st.session_state), 탭 라우팅 |
+| `app.py` | UI 렌더링, 상태 관리(st.session_state), 탭 라우팅, 사이드바 작업 디렉토리 입력 |
+| `workspace.py` | 작업 디렉토리 탐색(os.walk), 주요 파일 내용 수집, CLAUDE.md/SKILL.md 존재 여부 체크 |
 | `ollama_client.py` | Ollama REST API 호출, 모델 목록 조회, 스트리밍 응답 처리 |
 | `techniques.py` | 11개 기법 메타데이터 및 각 기법의 Ollama 지시 프롬프트 정의 |
 | `generators/prompt_gen.py` | 선택된 기법 조합으로 시스템 프롬프트 구성 후 Ollama 호출 |
@@ -82,6 +95,20 @@ GIT_Prompting/
 ---
 
 ## 4. 데이터 흐름
+
+### 앱 로드 시 (공통)
+
+```
+사용자가 사이드바에서 작업 디렉토리 경로 입력
+        ↓
+workspace.py → os.walk()로 디렉토리 탐색
+        ↓
+README.md, requirements.txt, 주요 소스 파일 내용 수집
+        ↓
+st.session_state['workspace_context'] 저장
+        ↓
+CLAUDE.md / SKILL.md 존재 여부 체크 결과 저장
+```
 
 ### 탭 1: 프롬프트 생성
 
@@ -106,7 +133,7 @@ ollama_client.py → Ollama API 호출 (스트리밍)
 ### 탭 2: CLAUDE.md / SKILL.md
 
 ```
-앱 로드 시 환경 체크
+workspace_context에서 환경 체크 결과 읽기
         ↓
 CLAUDE.md / SKILL.md 존재 여부 표시
         ↓
@@ -125,6 +152,7 @@ ollama_client.py → Ollama API 호출
 
 | 상황 | 처리 방식 |
 |------|----------|
+| 유효하지 않은 작업 디렉토리 경로 | 사이드바에 경고 표시, 탐색 중단 |
 | Ollama 서버 미실행 | 앱 상단에 연결 실패 경고 배너 표시 |
 | 모델 목록 조회 실패 | 수동 입력 텍스트 필드로 폴백 |
 | 기법 미선택 시 생성 시도 | "기법을 1개 이상 선택해주세요" 경고 |
@@ -137,6 +165,7 @@ ollama_client.py → Ollama API 호출
 
 | 테스트 대상 | 방식 |
 |-------------|------|
+| `workspace.py` | 임시 디렉토리로 탐색 로직, 파일 수집, 존재 여부 체크 단위 테스트 |
 | `ollama_client.py` | Ollama 응답 mock으로 단위 테스트 |
 | `generators/prompt_gen.py` | 기법 조합 로직 단위 테스트 (기법 1개, 복수 조합) |
 | `generators/claude_md.py` | 생성 결과 형식 검증 단위 테스트 |
