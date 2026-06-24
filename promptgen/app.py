@@ -3,7 +3,7 @@
 import os
 import threading
 import tkinter as tk
-from tkinter import filedialog
+from tkinter import filedialog, messagebox
 
 import customtkinter as ctk
 
@@ -88,36 +88,59 @@ class App(ctk.CTk):
         path = self._path_entry.get().strip()
         if not path:
             return
-        try:
-            info = scan_workspace(path)
-            status = check_claude_files(path)
-            self._workspace_context = info.build_context_string()
 
-            parts = [f"✅ {len(info.collected_files)}개 파일 수집"]
-            if not status["claude_md"]:
-                parts.append("⚠ CLAUDE.md 없음")
-            if not status["skill_md"]:
-                parts.append("⚠ SKILL 없음")
-            self._workspace_status.configure(
-                text="\n".join(parts),
-                text_color="lightgreen" if status["claude_md"] else "orange",
-            )
-            self._update_env_check(status)
-        except NotADirectoryError:
-            self._workspace_status.configure(text="❌ 유효하지 않은 경로", text_color="red")
+        self._workspace_status.configure(text="로드 중...", text_color="gray")
+
+        def run():
+            try:
+                info = scan_workspace(path)
+                status = check_claude_files(path)
+                context = info.build_context_string()
+
+                parts = [f"✅ {len(info.collected_files)}개 파일 수집"]
+                if not status["claude_md"]:
+                    parts.append("⚠ CLAUDE.md 없음")
+                if not status["skill_md"]:
+                    parts.append("⚠ SKILL 없음")
+
+                def _update():
+                    self._workspace_context = context
+                    self._workspace_status.configure(
+                        text="\n".join(parts),
+                        text_color="lightgreen" if status["claude_md"] else "orange",
+                    )
+                    self._update_env_check(status)
+                self.after(0, _update)
+            except NotADirectoryError:
+                self.after(0, lambda: self._workspace_status.configure(
+                    text="❌ 유효하지 않은 경로", text_color="red"
+                ))
+            except Exception as e:
+                self.after(0, lambda: self._workspace_status.configure(
+                    text=f"❌ 오류: {e}", text_color="red"
+                ))
+
+        threading.Thread(target=run, daemon=True).start()
 
     def _refresh_models(self):
-        try:
-            models = list_models()
-            if models:
-                self._model_menu.configure(values=models)
-                if self._model_var.get() not in models:
-                    self._model_var.set(models[0])
-                self._model_status.configure(text=f"{len(models)}개 모델", text_color="lightgreen")
-            else:
-                self._model_status.configure(text="모델 없음", text_color="orange")
-        except OllamaConnectionError:
-            self._model_status.configure(text="❌ Ollama 연결 실패", text_color="red")
+        self._model_status.configure(text="조회 중...", text_color="gray")
+
+        def run():
+            try:
+                models = list_models()
+                if models:
+                    def _update():
+                        self._model_menu.configure(values=models)
+                        if self._model_var.get() not in models:
+                            self._model_var.set(models[0])
+                        self._model_status.configure(text=f"{len(models)}개 모델", text_color="lightgreen")
+                    self.after(0, _update)
+                else:
+                    self.after(0, lambda: self._model_status.configure(text="모델 없음", text_color="orange"))
+            except OllamaConnectionError:
+                self.after(0, lambda: self._model_status.configure(text="❌ Ollama 연결 실패", text_color="red"))
+
+        threading.Thread(target=run, daemon=True).start()
 
     # ── 메인 탭 ───────────────────────────────────────────────────────────
     def _build_main(self):
@@ -238,6 +261,10 @@ class App(ctk.CTk):
                 self.after(0, lambda: self._tab1_status.configure(
                     text=f"❌ {e}", text_color="red"
                 ))
+            except Exception as e:
+                self.after(0, lambda: self._tab1_status.configure(
+                    text=f"❌ 오류: {e}", text_color="red"
+                ))
             finally:
                 self.after(0, lambda: self._gen_btn.configure(state="normal"))
 
@@ -267,8 +294,11 @@ class App(ctk.CTk):
             initialfile="optimized_prompt.txt",
         )
         if path:
-            with open(path, "w", encoding="utf-8") as f:
-                f.write(text)
+            try:
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(text)
+            except OSError as e:
+                messagebox.showerror("저장 오류", f"파일을 저장할 수 없습니다:\n{e}")
 
     # ── 탭 2 ──────────────────────────────────────────────────────────────
     def _build_tab2(self, tab):
@@ -366,6 +396,8 @@ class App(ctk.CTk):
                 self.after(0, _set)
             except OllamaConnectionError as e:
                 self.after(0, lambda: self._claude_status.configure(text=f"❌ {e}", text_color="red"))
+            except Exception as e:
+                self.after(0, lambda: self._claude_status.configure(text=f"❌ 오류: {e}", text_color="red"))
             finally:
                 self.after(0, lambda: self._claude_gen_btn.configure(state="normal"))
 
@@ -397,6 +429,8 @@ class App(ctk.CTk):
                 self.after(0, _set)
             except OllamaConnectionError as e:
                 self.after(0, lambda: self._skill_status.configure(text=f"❌ {e}", text_color="red"))
+            except Exception as e:
+                self.after(0, lambda: self._skill_status.configure(text=f"❌ 오류: {e}", text_color="red"))
             finally:
                 self.after(0, lambda: self._skill_gen_btn.configure(state="normal"))
 
@@ -412,8 +446,11 @@ class App(ctk.CTk):
             initialfile=default_name,
         )
         if path:
-            with open(path, "w", encoding="utf-8") as f:
-                f.write(text)
+            try:
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(text)
+            except OSError as e:
+                messagebox.showerror("저장 오류", f"파일을 저장할 수 없습니다:\n{e}")
 
 
 def main():
