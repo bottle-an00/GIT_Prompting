@@ -1,6 +1,6 @@
 from unittest.mock import MagicMock, patch
 
-from promptgen.ollama_client import list_models, generate, OllamaConnectionError
+from promptgen.ollama_client import list_models, generate, OllamaConnectionError, generate_stream
 
 
 def test_list_models_returns_model_names():
@@ -33,3 +33,23 @@ def test_generate_raises_on_connection_error():
     with patch("promptgen.ollama_client.ollama.chat", side_effect=Exception("timeout")):
         with pytest.raises(OllamaConnectionError):
             generate(model="llama3.2", system_prompt="s", user_prompt="u")
+
+
+def test_generate_stream_yields_chunks():
+    def fake_chat(**kwargs):
+        chunks = ["안녕", "하세요", " 세상"]
+        for c in chunks:
+            mock_chunk = MagicMock()
+            mock_chunk.message.content = c
+            yield mock_chunk
+
+    with patch("promptgen.ollama_client.ollama.chat", side_effect=fake_chat):
+        result = list(generate_stream(model="llama3.2", system_prompt="s", user_prompt="u"))
+    assert result == ["안녕", "하세요", " 세상"]
+
+
+def test_generate_stream_raises_on_error():
+    import pytest
+    with patch("promptgen.ollama_client.ollama.chat", side_effect=Exception("fail")):
+        with pytest.raises(OllamaConnectionError):
+            list(generate_stream(model="llama3.2", system_prompt="s", user_prompt="u"))

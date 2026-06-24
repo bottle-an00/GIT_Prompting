@@ -1,5 +1,7 @@
 """Ollama API 연동 — 모델 목록 조회 및 텍스트 생성."""
 
+from typing import Generator
+
 import ollama
 
 
@@ -45,3 +47,33 @@ def generate(model: str, system_prompt: str, user_prompt: str) -> str:
         return response.message.content
     except Exception as e:
         raise OllamaConnectionError(f"Ollama 생성 요청 실패: {e}") from e
+
+
+def generate_stream(
+    model: str, system_prompt: str, user_prompt: str
+) -> Generator[str, None, None]:
+    """Ollama 모델을 스트리밍으로 호출하여 텍스트 청크를 순차 반환한다.
+
+    Args:
+        model: 사용할 Ollama 모델명
+        system_prompt: 시스템 역할 프롬프트
+        user_prompt: 사용자 입력 프롬프트
+
+    Yields:
+        생성된 텍스트 청크 문자열
+
+    Raises:
+        OllamaConnectionError: API 호출 실패 시
+    """
+    try:
+        for chunk in ollama.chat(
+            model=model,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            stream=True,
+        ):
+            yield chunk.message.content
+    except Exception as e:
+        raise OllamaConnectionError(f"Ollama 스트리밍 요청 실패: {e}") from e
