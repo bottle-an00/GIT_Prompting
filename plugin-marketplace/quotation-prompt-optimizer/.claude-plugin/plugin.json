@@ -1,0 +1,8 @@
+{
+  "name": "quotation-prompt-optimizer",
+  "version": "0.1.0",
+  "description": "전장사업팀 견적 작성 업무를 위한 프롬프트 최적화 도구. 검증된 프롬프트 엔지니어링 기법을 적용해 프롬프트를 축약하고 근거를 설명합니다.",
+  "author": {
+    "name": "전장사업팀"
+  }
+}
